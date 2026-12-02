@@ -563,6 +563,12 @@ async def call_tool_task(
     `version` targets a specific component version, the same as
     `client.call_tool(..., version=...)`: the server tasks that version rather
     than the highest. It is carried in the request metadata FastMCP reads.
+
+    Args:
+        timeout: Timeout in seconds for the submission request that obtains the
+            task handle. None inherits the client's request timeout; zero disables
+            the submission-request timeout. Later status and result requests use
+            their own timeouts. Use `task.wait(timeout=...)` to bound a later wait.
     """
     read_timeout_seconds = normalize_timeout_to_seconds(timeout)
     # SDK None inherits the session default; zero disables this request.

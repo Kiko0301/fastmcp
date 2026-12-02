@@ -52,6 +52,8 @@ async with Client(server, mode="auto") as client:
 
 `call_tool_task` requires the server to actually run the call as a task — if the tool isn't `task=True`, or the server doesn't have the tasks extension registered, it raises `ToolError`. Use it when you specifically need the handle; use `call_tool` when you just want the result.
 
+The `timeout` argument controls only the submission request that obtains the task handle. Omit it or pass `None` to use the client's request timeout; pass `0` to disable that submission-request timeout. Transport and backend limits still apply. Use `task.wait(timeout=...)` to choose a separate deadline for a later wait, or `task.result()` to drive the task to completion and answer any input it requests.
+
 ### Checking Status
 
 ```python
