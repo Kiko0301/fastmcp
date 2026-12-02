@@ -10,11 +10,19 @@ from fastmcp.client.transports.stdio import NodeStdioTransport, StdioTransport
 
 
 @pytest.mark.parametrize("suffix", [".py", ".js", ".json"])
-def test_server_file_spec_expands_home(tmp_path: Path, suffix: str) -> None:
+def test_server_file_spec_expands_home(
+    tmp_path: Path, suffix: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     script = tmp_path / f"server{suffix}"
     config = {"mcpServers": {"demo": {"url": "http://server/mcp"}}}
     script.write_text(json.dumps(config) if suffix == ".json" else "", encoding="utf-8")
-    spec = str(Path("~") / os.path.relpath(script, Path.home()))
+    original_expanduser = os.path.expanduser
+
+    def expanduser(path: str) -> str:
+        return str(tmp_path) if path == "~" else original_expanduser(path)
+
+    monkeypatch.setattr(os.path, "expanduser", expanduser)
+    spec = str(Path("~") / script.name)
     resolved = resolve_server_spec(spec)
     if suffix == ".json":
         assert resolved == config
