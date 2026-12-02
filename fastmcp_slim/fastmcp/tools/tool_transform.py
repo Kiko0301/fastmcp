@@ -1219,9 +1219,11 @@ class ToolTransformConfig(FastMCPBaseModel):
         default=None,
         description="The new description of the tool.",
     )
-    tags: Annotated[set[str], BeforeValidator(_convert_set_default_none)] = Field(
-        default_factory=set,
-        description="The new tags for the tool.",
+    tags: Annotated[set[str], BeforeValidator(_convert_set_default_none)] | None = (
+        Field(
+            default_factory=set,
+            description="The new tags for the tool. None inherits; an empty set clears them.",
+        )
     )
     meta: dict[str, Any] | None = Field(
         default=None,

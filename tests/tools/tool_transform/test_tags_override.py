@@ -1,3 +1,4 @@
+import json
 from typing import Any, Literal
 
 import pytest
@@ -7,18 +8,21 @@ from fastmcp.tools import Tool
 from fastmcp.tools.tool_transform import ToolTransformConfig
 
 
-@pytest.mark.parametrize("factory", ["direct", "config"])
+@pytest.mark.parametrize("factory", ["direct", "config", "json-config"])
 @pytest.mark.parametrize(
     ("override", "expected"),
     [
         ({}, {"internal"}),
+        ({"tags": None}, {"internal"}),
         ({"tags": set()}, set()),
         ({"tags": {"public"}}, {"public"}),
     ],
-    ids=["omitted", "empty", "replacement"],
+    ids=["omitted", "none", "empty", "replacement"],
 )
 async def test_transformed_tags_override(
-    factory: Literal["direct", "config"], override: dict[str, Any], expected: set[str]
+    factory: Literal["direct", "config", "json-config"],
+    override: dict[str, Any],
+    expected: set[str],
 ) -> None:
     def greet() -> str:
         return "hello"
@@ -26,8 +30,11 @@ async def test_transformed_tags_override(
     parent = Tool.from_function(greet, tags={"internal"})
     if factory == "direct":
         transformed = Tool.from_tool(parent, name="copy", **override)
-    else:
+    elif factory == "config":
         transformed = ToolTransformConfig(name="copy", **override).apply(parent)
+    else:
+        config_json = json.dumps({"name": "copy", **override}, default=list)
+        transformed = ToolTransformConfig.model_validate_json(config_json).apply(parent)
 
     assert transformed.tags == expected
     assert parent.tags == {"internal"}
@@ -51,12 +58,6 @@ async def test_transformed_tags_override(
     assert parent.tags == {"internal"}
 
 
-def test_none_tags_keeps_parent_tags() -> None:
-    def greet() -> str:
-        return "hello"
-
-    parent = Tool.from_function(greet, tags={"internal"})
-    transformed = Tool.from_tool(parent, tags=None)
-
-    assert transformed.tags == {"internal"}
-    assert parent.tags == {"internal"}
+@pytest.mark.parametrize("tags", [[], (), ["public"], ("public",)])
+def test_config_coerces_tag_collections(tags: list[str] | tuple[str, ...]) -> None:
+    assert ToolTransformConfig.model_validate({"tags": tags}).tags == set(tags)
