@@ -9,11 +9,12 @@ from fastmcp.cli import client as client_module
 
 
 @pytest.mark.parametrize("json_output", [False, True])
+@pytest.mark.parametrize("directory", ["plain", "[workspace]"])
 async def test_discovery_reports_each_configuration_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, json_output: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, json_output: bool, directory: str
 ) -> None:
     home = tmp_path / "home"
-    project = tmp_path / "project"
+    project = tmp_path / directory / "project"
     user_path = home / ".gemini" / "settings.json"
     project_path = project / ".gemini" / "settings.json"
     for path, name in ((user_path, "user-only"), (project_path, "project-only")):
