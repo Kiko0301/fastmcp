@@ -1,3 +1,4 @@
+import sys
 from typing import Annotated, Any, Literal
 
 import pytest
@@ -13,19 +14,39 @@ OptionalBinary = TypeAliasType("OptionalBinary", bytes | None)
 Label = TypeAliasType("Label", str)
 
 
+BYTE_ANNOTATIONS = [
+    pytest.param(bytes, id="plain"),
+    pytest.param(Binary, id="alias"),
+    pytest.param(ChainedBinary, id="chain"),
+    pytest.param(Annotated[Binary, Field(description="Binary result")], id="annotated"),
+    pytest.param(OptionalBinary, id="optional"),
+    pytest.param(str | Binary, id="union-arm"),
+]
+if sys.version_info >= (3, 12):
+    native: dict[str, Any] = {}
+    exec(
+        "type NativeBinary = bytes\n"
+        "type NativeChainedBinary = NativeBinary\n"
+        "type NativeOptionalBinary = bytes | None",
+        native,
+    )
+    native_binary = native["NativeBinary"]
+    BYTE_ANNOTATIONS.extend(
+        [
+            pytest.param(native["NativeBinary"], id="native-alias"),
+            pytest.param(native["NativeChainedBinary"], id="native-chain"),
+            pytest.param(
+                Annotated[native_binary, Field(description="Binary result")],
+                id="native-annotated",
+            ),
+            pytest.param(native["NativeOptionalBinary"], id="native-optional"),
+            pytest.param(str | native["NativeBinary"], id="native-union-arm"),
+        ]
+    )
+
+
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
-@pytest.mark.parametrize(
-    "annotation",
-    [
-        bytes,
-        Binary,
-        ChainedBinary,
-        Annotated[Binary, Field(description="Binary result")],
-        OptionalBinary,
-        str | Binary,
-    ],
-    ids=["plain", "alias", "chain", "annotated", "optional", "union-arm"],
-)
+@pytest.mark.parametrize("annotation", BYTE_ANNOTATIONS)
 async def test_bytes_alias_returns_content_without_output_schema(
     annotation: Any, mode: Literal["auto", "legacy"]
 ) -> None:

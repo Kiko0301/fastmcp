@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import inspect
 import types
+import typing
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Generic, Union, get_args, get_origin, get_type_hints
@@ -29,6 +30,8 @@ from fastmcp.utilities.types import (
     is_class_member_of_type,
     replace_type,
 )
+
+_TYPE_ALIAS_TYPES = (TypeAliasType, getattr(typing, "TypeAliasType", TypeAliasType))
 
 
 def _contains_bytes_type(tp: Any) -> bool:
@@ -88,7 +91,7 @@ def _unwrap_type_alias(tp: Any) -> Any:
     a lone aliased arm — would otherwise slip past union detection. Resolving to
     ``__value__`` (repeatedly, for chained aliases) restores the concrete type.
     """
-    while isinstance(tp, TypeAliasType):
+    while isinstance(tp, _TYPE_ALIAS_TYPES):
         tp = tp.__value__
     return tp
 
