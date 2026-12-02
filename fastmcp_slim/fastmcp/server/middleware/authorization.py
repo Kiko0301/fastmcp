@@ -40,6 +40,7 @@ from fastmcp.server.middleware.middleware import (
     MiddlewareContext,
 )
 from fastmcp.server.providers.addressing import parse_hashed_backend_name
+from fastmcp.server.providers.base import _lookup_hashed_tool
 from fastmcp.tools.base import Tool, ToolResult
 from fastmcp.utilities.authorization import (
     AuthCheck,
@@ -278,7 +279,9 @@ class AuthMiddleware(Middleware):
             hashed = parse_hashed_backend_name(tool_name)
             if hashed is not None:
                 digest, local_name = hashed
-                tool = await fastmcp.fastmcp.get_tool_by_hash(digest, local_name)
+                tool = await _lookup_hashed_tool(
+                    fastmcp.fastmcp.get_tool_by_hash, digest, local_name, version
+                )
         if tool is None:
             raise AuthorizationError(
                 f"Authorization failed for tool '{tool_name}': "

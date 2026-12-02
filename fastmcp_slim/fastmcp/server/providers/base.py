@@ -80,6 +80,21 @@ async def _lookup_hashed_tool(
     version: VersionSpec | None,
 ) -> Tool | None:
     """Forward version constraints without breaking legacy two-argument overrides."""
+    tool = await _call_hashed_lookup(lookup, tool_hash, tool_name, version)
+    return (
+        tool
+        if tool is None or version is None or version.matches(tool.version)
+        else None
+    )
+
+
+async def _call_hashed_lookup(
+    lookup: Callable[..., Awaitable[Tool | None]],
+    tool_hash: str,
+    tool_name: str,
+    version: VersionSpec | None,
+) -> Tool | None:
+    """Dispatch public or raw discovery hooks, which may precede version transforms."""
     if version is None:
         return await lookup(tool_hash, tool_name)
     parameters = signature(lookup).parameters
@@ -87,12 +102,11 @@ async def _lookup_hashed_tool(
         "version" in parameters
         and parameters["version"].kind is not Parameter.POSITIONAL_ONLY
     ) or any(p.kind is Parameter.VAR_KEYWORD for p in parameters.values())
-    tool = (
+    return (
         await lookup(tool_hash, tool_name, version=version)
         if accepts_version
         else await lookup(tool_hash, tool_name)
     )
-    return tool if tool is None or version.matches(tool.version) else None
 
 
 class Provider:
@@ -320,21 +334,16 @@ class Provider:
         Returns:
             The tool if found and not hidden (may be marked disabled), else None.
         """
-        found = await self._get_tool_by_hash(tool_hash, tool_name)
+        found = await _call_hashed_lookup(
+            self._get_tool_by_hash, tool_hash, tool_name, version
+        )
+        if found is None and version is not None and self.transforms:
+            # A transform can replace the source version. Its normal getter
+            # decides whether the unpinned source satisfies the exposed pin.
+            found = await self._get_tool_by_hash(tool_hash, tool_name)
         if found is None:
             return None
-        catalog = (
-            await self._list_tools() if self.transforms or version is not None else ()
-        )
-        if version is not None:
-            matching = [
-                tool
-                for tool in catalog
-                if is_app_tool_with_identity(tool, tool_hash)
-                and version.matches(tool.version)
-            ]
-            if matching:
-                found = max(matching, key=version_sort_key)
+        catalog = await self._list_tools() if self.transforms else ()
         name = (
             await _listed_name(self.transforms, found, catalog)
             if self.transforms
@@ -375,7 +384,9 @@ class Provider:
         """
         return tool
 
-    async def _get_tool_by_hash(self, tool_hash: str, tool_name: str) -> Tool | None:
+    async def _get_tool_by_hash(
+        self, tool_hash: str, tool_name: str, *, version: VersionSpec | None = None
+    ) -> Tool | None:
         """Look up an app-visible tool by its identity hash, before transforms.
 
         Matches on ``meta["fastmcp"]["tool_hash"]`` and requires ``"app"`` in
@@ -383,7 +394,7 @@ class Provider:
         via `_get_tool()`. Providers whose tools can be renamed beneath them
         override this to search by identity instead.
         """
-        tool = await self._get_tool(tool_name)
+        tool = await self._get_tool(tool_name, version)
         if tool is not None and is_app_tool_with_identity(tool, tool_hash):
             return tool
         return None

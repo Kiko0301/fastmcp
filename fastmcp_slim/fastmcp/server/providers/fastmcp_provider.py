@@ -19,7 +19,7 @@ from pydantic import AnyUrl
 from fastmcp.prompts.base import Prompt, PromptResult
 from fastmcp.resources.base import Resource, ResourceResult
 from fastmcp.resources.template import ResourceTemplate, forward_uri
-from fastmcp.server.providers.base import Provider
+from fastmcp.server.providers.base import Provider, _lookup_hashed_tool
 from fastmcp.server.telemetry import delegate_span
 from fastmcp.tools.base import Tool, ToolResult
 from fastmcp.utilities.components import FastMCPComponent
@@ -476,7 +476,9 @@ class FastMCPProvider(Provider):
         wrapped._original_name = hashed_backend_name(app_name, tool_name)
         return wrapped
 
-    async def _get_tool_by_hash(self, tool_hash: str, tool_name: str) -> Tool | None:
+    async def _get_tool_by_hash(
+        self, tool_hash: str, tool_name: str, *, version: VersionSpec | None = None
+    ) -> Tool | None:
         """Delegate to nested server's get_tool_by_hash, wrapping for middleware.
 
         The nested server applies its own transforms, visibility, and auth.
@@ -487,7 +489,9 @@ class FastMCPProvider(Provider):
         from fastmcp.server.context import Context
 
         async with Context(fastmcp=self.server):
-            raw_tool = await self.server.get_tool_by_hash(tool_hash, tool_name)
+            raw_tool = await _lookup_hashed_tool(
+                self.server.get_tool_by_hash, tool_hash, tool_name, version
+            )
         if raw_tool is None:
             return None
         wrapped = FastMCPProviderTool.wrap(self.server, raw_tool)
