@@ -1,14 +1,18 @@
 import base64
 import json
+import mimetypes
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from mcp_types import BlobResourceContents, TextContent, TextResourceContents
 
 from fastmcp import Client, FastMCP
+from fastmcp._warnings import FastMCPDeprecationWarning
 from fastmcp.apps.file_upload import FileUpload
 from fastmcp.resources import FileResource
 from fastmcp.server.providers.addressing import hashed_backend_name
+from fastmcp.server.providers.skills import SkillProvider
 from fastmcp.skills import Skill
 from fastmcp.skills.provider import SkillCatalogProvider, SkillFileResource
 from fastmcp.utilities.types import File
@@ -149,3 +153,31 @@ def test_file_helper_default_mime_still_uses_format():
     )
     assert isinstance(content, TextResourceContents)
     assert content.mime_type == "text/plain"
+
+
+@pytest.mark.parametrize("supporting_files", ["template", "resources"])
+async def test_legacy_skill_file_classifies_mixed_case_text(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    supporting_files: Literal["template", "resources"],
+):
+    database = mimetypes.MimeTypes()
+    monkeypatch.setattr(mimetypes, "add_type", database.add_type)
+    monkeypatch.setattr(mimetypes, "guess_type", database.guess_type)
+    mimetypes.add_type("Text/Plain", ".upper")
+    folder = tmp_path / "review"
+    folder.mkdir()
+    (folder / "SKILL.md").write_text(
+        "---\nname: review\ndescription: Review changes\n---\n# Review\n",
+        encoding="utf-8",
+    )
+    (folder / "notes.upper").write_text("café", encoding="utf-8")
+    with pytest.warns(FastMCPDeprecationWarning, match="SkillProvider.*deprecated"):
+        provider = SkillProvider(folder, supporting_files=supporting_files)
+    async with Client(FastMCP("Legacy Skills", providers=[provider])) as client:
+        (content,) = await client.read_resource("skill://review/notes.upper")
+
+    assert isinstance(content, TextResourceContents)
+    assert content.text == "café"
+    if supporting_files == "resources":
+        assert content.mime_type == "Text/Plain"
