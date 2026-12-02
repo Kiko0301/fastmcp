@@ -473,6 +473,7 @@ async def list_events_mcp(
         "events/list",
         "",
         session_id=client.transport.get_session_id(),
+        protocol_version=client.protocol_version,
     ):
         request = ListEventsRequest(
             params=ListEventsParams(cursor=cursor, meta=_trace_meta())
@@ -566,6 +567,7 @@ async def poll_events_mcp(
         "events/poll",
         name,
         session_id=client.transport.get_session_id(),
+        protocol_version=client.protocol_version,
     ):
         request = PollEventsRequest(
             params=PollEventsParams(
@@ -668,6 +670,7 @@ async def subscribe_webhook(
         "events/subscribe",
         name,
         session_id=client.transport.get_session_id(),
+        protocol_version=client.protocol_version,
     ):
         request = SubscribeEventsRequest(
             params=SubscribeEventsParams(
@@ -707,6 +710,7 @@ async def unsubscribe_webhook(
         "events/unsubscribe",
         name,
         session_id=client.transport.get_session_id(),
+        protocol_version=client.protocol_version,
     ):
         request = UnsubscribeEventsRequest(
             params=UnsubscribeEventsParams(

@@ -88,7 +88,9 @@ async def _send_get(
     read_timeout_seconds: float | None = None,
 ) -> ClientGetTaskResult:
     """Send `tasks/get` and parse the detailed task response."""
-    with client_span("tasks/get", "tasks/get", task_id):
+    with client_span(
+        "tasks/get", "tasks/get", task_id, protocol_version=session.protocol_version
+    ):
         request = GetTaskRequest(
             params=GetTaskRequestParams(task_id=task_id, meta=_trace_meta())
         )
@@ -106,7 +108,12 @@ async def _send_update(
     read_timeout_seconds: float | None = None,
 ) -> None:
     """Send `tasks/update` delivering the caller's answers to a parked task."""
-    with client_span("tasks/update", "tasks/update", task_id):
+    with client_span(
+        "tasks/update",
+        "tasks/update",
+        task_id,
+        protocol_version=session.protocol_version,
+    ):
         request = UpdateTaskRequest(
             params=UpdateTaskRequestParams(
                 task_id=task_id, input_responses=input_responses, meta=_trace_meta()
@@ -123,7 +130,12 @@ async def _send_cancel(
     read_timeout_seconds: float | None = None,
 ) -> None:
     """Send `tasks/cancel` to cooperatively cancel a task."""
-    with client_span("tasks/cancel", "tasks/cancel", task_id):
+    with client_span(
+        "tasks/cancel",
+        "tasks/cancel",
+        task_id,
+        protocol_version=session.protocol_version,
+    ):
         request = CancelTaskRequest(
             params=CancelTaskRequestParams(task_id=task_id, meta=_trace_meta())
         )
@@ -577,7 +589,13 @@ async def call_tool_task(
         fastmcp_meta.get("version") if isinstance(fastmcp_meta, dict) else None
     )
     validation_version = str(wire_version) if wire_version is not None else None
-    with client_span("tools/call", "tools/call", name, tool_name=name):
+    with client_span(
+        "tools/call",
+        "tools/call",
+        name,
+        tool_name=name,
+        protocol_version=client.protocol_version,
+    ):
         # Propagate the trace into the tasked submission, like a foreground call.
         propagated = inject_trace_context(combined_meta)
         request_meta = cast("mcp_types.RequestParamsMeta | None", propagated or None)
