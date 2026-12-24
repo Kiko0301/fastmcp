@@ -381,6 +381,31 @@ describe('OpenAPI runtime over the MCP wire', () => {
     expect(result.content).toEqual([{ type: 'text', text: 'plain result' }])
   })
 
+  it.each([
+    ['getText', 'text/plain; charset=utf-8', '1.10', undefined],
+    ['getText', 'Text/Plain', 'true', undefined],
+    ['getText', 'text/plain', 'null', undefined],
+    ['getText', 'text/plain', '{"id":42}', { result: { id: 42 } }],
+    ['getScalar', 'text/plain', '42', { result: 42 }],
+    ['getText', 'text/json', '42', { result: 42 }],
+  ] as const)('handles %s with %s body %s', async (name, contentType, text, expected) => {
+    const server = createOpenAPIServer({
+      spec: RUNTIME_SPEC,
+      client: {
+        baseUrl: 'https://example.com',
+        fetch: async () => new Response(text, { headers: { 'Content-Type': contentType } }),
+      },
+    })
+    const { client, close } = await createTestClient(server)
+    try {
+      const result = await client.callTool({ name })
+      expect(result.structuredContent).toEqual(expected)
+      if (!expected) expect(result.content).toEqual([{ type: 'text', text }])
+    } finally {
+      await close()
+    }
+  })
+
   it('sends query, header, auth, and default headers correctly', async () => {
     await call('getList', { ids: [1, 2], flag: true, 'X-Trace': 'from-arg' })
     const request = stub.lastRequest()

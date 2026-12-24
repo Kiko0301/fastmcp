@@ -194,6 +194,21 @@ export async function runToolRequest(
     return new ToolResult({ content: [{ type: 'text', text }] })
   }
 
+  // A plain-text version like 1.10 must not become 1.1. Keep parsing JSON
+  // documents and operations that declare a JSON response despite a text header.
+  if (result === null || typeof result !== 'object') {
+    const mediaType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+    if (mediaType === 'text/plain') {
+      const spec = route.responses[response.status] ?? route.responses['2XX'] ?? route.responses.default
+      const declaresText = Object.keys(spec?.contentSchema ?? {}).some(
+        (type) => type.split(';')[0].trim().toLowerCase() === mediaType,
+      )
+      if (!outputSchema || declaresText) {
+        return new ToolResult({ content: [{ type: 'text', text }] })
+      }
+    }
+  }
+
   let structured: unknown
   if (outputSchema !== null && outputSchema !== undefined) {
     structured = truthy(outputSchema['x-fastmcp-wrap-result']) ? { result } : result
