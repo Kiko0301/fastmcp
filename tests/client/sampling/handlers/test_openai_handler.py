@@ -10,6 +10,7 @@ from mcp_types import (
     ImageContent,
     ModelHint,
     ModelPreferences,
+    ResourceLink,
     SamplingMessage,
     TextContent,
     TextResourceContents,
@@ -249,20 +250,41 @@ def test_convert_tool_result_rejects_unsupported_images(
             ],
             id="text-and-audio",
         ),
+        pytest.param(
+            [
+                ResourceLink(
+                    type="resource_link", name="report", uri="file:///report.txt"
+                )
+            ],
+            id="resource-link",
+        ),
+        pytest.param(
+            [
+                TextContent(type="text", text="caption"),
+                EmbeddedResource(
+                    type="resource",
+                    resource=TextResourceContents(
+                        uri="file:///report.txt", text="data"
+                    ),
+                ),
+            ],
+            id="text-and-embedded-resource",
+        ),
     ],
 )
 @pytest.mark.parametrize("as_block_list", [False, True], ids=["single", "list"])
-def test_convert_tool_result_rejects_audio(
-    as_block_list: bool, result_content: list[TextContent | AudioContent]
+def test_convert_tool_result_rejects_unsupported_blocks(
+    as_block_list: bool,
+    result_content: list[TextContent | AudioContent | ResourceLink | EmbeddedResource],
 ):
-    """Audio nested in a tool result must fail loudly instead of being dropped."""
     tool_result = ToolResultContent(
         type="tool_result", tool_use_id="call_1", content=result_content
     )
     message_content = [tool_result] if as_block_list else tool_result
 
+    block_type = type(result_content[-1]).__name__
     with pytest.raises(
-        ValueError, match="AudioContent in tool results is not supported by OpenAI"
+        ValueError, match=f"{block_type} in tool results is not supported by OpenAI"
     ):
         OpenAISamplingHandler._convert_to_openai_messages(
             system_prompt=None,
