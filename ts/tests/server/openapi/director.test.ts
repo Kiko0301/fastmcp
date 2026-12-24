@@ -221,6 +221,22 @@ describe('buildRequest', () => {
     expect(new URL(request.url).searchParams.get('color')).toBe('R,100,G,200')
   })
 
+  it.each([
+    [undefined, 'role,admin,id,7'],
+    [false, 'role,admin,id,7'],
+    [true, 'role=admin,id=7'],
+  ] as const)('serializes simple object headers with explode=%s', (explode, expected) => {
+    const route = makeRoute({
+      parameters: [
+        queryParam({ name: 'filter', explode: true }),
+        queryParam({ name: 'filter', location: 'header', schema: { type: 'object' }, explode }),
+      ],
+      parameterMap: { filter_header: { location: 'header', openapiName: 'filter' } },
+    })
+    const request = buildRequest(route, { filter_header: { role: 'admin', id: 7 } }, BASE)
+    expect(request.headers.filter).toBe(expected)
+  })
+
   it('lowercases booleans in query, header, and cookie values', () => {
     const request = buildRequest(
       makeRoute({

@@ -460,7 +460,15 @@ export function buildRequest(
 
   const headers: Record<string, string> = {}
   for (const [key, value] of Object.entries(headerParams)) {
-    headers[key] = queryScalarToStr(value)
+    if (isPlainObject(value)) {
+      const param = route.parameters.find((p) => p.location === 'header' && p.name === key)
+      const separator = param?.explode ? '=' : ','
+      headers[key] = Object.entries(value)
+        .map(([name, item]) => name + separator + queryScalarToStr(item))
+        .join(',')
+    } else {
+      headers[key] = queryScalarToStr(value)
+    }
   }
   const cookiePairs = Object.entries(cookieParams).map(
     ([key, value]) => `${key}=${cookieValue(value)}`,
