@@ -688,6 +688,19 @@ class TestScanGoose:
         path.parent.mkdir(parents=True)
         return path
 
+    def test_goose_skips_non_utf8_with_warning(
+        self, goose_config_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        goose_config_path.write_bytes(
+            "extensions:\n  café:\n    type: stdio\n    cmd: python\n    enabled: true\n".encode(
+                "cp1252"
+            )
+        )
+        with caplog.at_level("WARNING", logger="fastmcp.cli.discovery"):
+            servers = _scan_goose()
+        assert servers == []
+        assert "Invalid UTF-8" in caplog.text
+
     @pytest.mark.parametrize(
         "url", ["https://example.com/mcp", "https://example.com/sse"]
     )
@@ -1025,29 +1038,4 @@ class TestNonUtf8Configs:
         with caplog.at_level("WARNING", logger="fastmcp.cli.discovery"):
             servers = _scan_claude_code(project)
         assert [s.name for s in servers] == ["shared"]
-        assert "Invalid UTF-8" in caplog.text
-
-    def test_goose_skips_non_utf8_with_warning(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        import sys
-
-        monkeypatch.setattr("fastmcp.cli.discovery.Path.home", lambda: tmp_path)
-        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
-        if sys.platform == "win32":
-            goose_dir = tmp_path / "AppData" / "Roaming" / "Block" / "goose" / "config"
-        else:
-            goose_dir = tmp_path / ".config" / "goose"
-        goose_dir.mkdir(parents=True)
-        (goose_dir / "config.yaml").write_bytes(
-            "extensions:\n  café:\n    type: stdio\n    cmd: python\n    enabled: true\n".encode(
-                "cp1252"
-            )
-        )
-        with caplog.at_level("WARNING", logger="fastmcp.cli.discovery"):
-            servers = _scan_goose()
-        assert servers == []
         assert "Invalid UTF-8" in caplog.text
