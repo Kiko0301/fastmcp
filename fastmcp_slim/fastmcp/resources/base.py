@@ -22,7 +22,6 @@ from pydantic import (
     AnyUrl,
     ConfigDict,
     Field,
-    PrivateAttr,
     UrlConstraints,
     field_validator,
     model_validator,
@@ -156,7 +155,6 @@ class ResourceResult(pydantic.BaseModel):
     meta: dict[str, Any] | None = None
     ttl_ms: int | None = Field(default=None, ge=0)
     cache_scope: CacheScope | None = None
-    _from_bare_content: bool = PrivateAttr(default=False)
 
     def __init__(
         self,
@@ -181,17 +179,18 @@ class ResourceResult(pydantic.BaseModel):
             ttl_ms=ttl_ms,
             cache_scope=cache_scope,
         )
-        self._from_bare_content = isinstance(contents, (str, bytes))
 
     @staticmethod
     def _normalize_contents(
         contents: str | bytes | list[ResourceContent],
     ) -> list[ResourceContent]:
         """Normalize input to list[ResourceContent]."""
-        if isinstance(contents, str):
-            return [ResourceContent(contents)]
-        if isinstance(contents, bytes):
-            return [ResourceContent(contents)]
+        if isinstance(contents, str | bytes):
+            item = ResourceContent(contents)
+            # The inferred type is a fallback. Assignment and model_copy(update=...)
+            # mark it explicit again, even if the value stays the same.
+            item.model_fields_set.discard("mime_type")
+            return [item]
         if isinstance(contents, list):
             # Validate all items are ResourceContent
             for i, item in enumerate(contents):
@@ -286,21 +285,12 @@ def convert_raw_to_resource_result(
     if isinstance(raw_value, ResourceResult):
         if (
             mime_type is not None
-            and raw_value._from_bare_content
             and len(raw_value.contents) == 1
+            and "mime_type" not in raw_value.contents[0].model_fields_set
             and raw_value.contents[0].mime_type != mime_type
         ):
-            copied = raw_value.model_copy(
-                update={
-                    "contents": [
-                        raw_value.contents[0].model_copy(
-                            update={"mime_type": mime_type}
-                        )
-                    ]
-                }
-            )
-            copied._from_bare_content = False
-            return copied
+            item = raw_value.contents[0].model_copy(update={"mime_type": mime_type})
+            return raw_value.model_copy(update={"contents": [item]})
         return raw_value
 
     if isinstance(raw_value, mcp_types.InputRequiredResult):

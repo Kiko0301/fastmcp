@@ -579,3 +579,36 @@ class TestResourceResultDeclaredMimeType:
 
         assert read.contents[0].mime_type == "text/plain"
         assert read.ttl_ms == 60_000
+
+    @pytest.mark.parametrize("mime_type", ["text/csv", "text/plain"])
+    async def test_mime_type_set_after_construction_wins(self, mime_type: str):
+        mcp = FastMCP()
+
+        @mcp.resource("report://edited", mime_type="text/html")
+        def edited() -> ResourceResult:
+            result = ResourceResult("a,b")
+            result.contents[0].mime_type = mime_type
+            return result
+
+        async with Client(mcp) as client:
+            (item,) = await client.read_resource("report://edited")
+
+        assert item.mime_type == mime_type
+
+    @pytest.mark.parametrize("copy_result", [False, True])
+    async def test_replaced_contents_keep_their_mime_type(self, copy_result: bool):
+        mcp = FastMCP()
+
+        @mcp.resource("report://replaced", mime_type="text/plain")
+        def replaced() -> ResourceResult:
+            result = ResourceResult("initial")
+            contents = [ResourceContent("a,b", mime_type="text/csv")]
+            if copy_result:
+                return result.model_copy(update={"contents": contents})
+            result.contents = contents
+            return result
+
+        async with Client(mcp) as client:
+            (item,) = await client.read_resource("report://replaced")
+
+        assert item.mime_type == "text/csv"
