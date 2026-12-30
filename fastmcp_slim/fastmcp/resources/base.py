@@ -268,6 +268,7 @@ def convert_raw_to_resource_result(
     *,
     mime_type: str | None,
     meta: dict[str, Any] | None,
+    mime_type_declared: bool = True,
 ) -> ResourceResult:
     """Wrap a user function's return value in a ResourceResult.
 
@@ -281,10 +282,13 @@ def convert_raw_to_resource_result(
         meta: Component-level meta (e.g. `ui` metadata for MCP Apps CSP/permissions)
             propagated to each content item. For `list[ResourceContent]` returns
             it is merged into every item, with item-level keys taking precedence.
+        mime_type_declared: Whether the component supplied its MIME type.
+            The listing default leaves bare ResourceResult content unchanged.
     """
     if isinstance(raw_value, ResourceResult):
         if (
-            mime_type is not None
+            mime_type_declared
+            and mime_type is not None
             and len(raw_value.contents) == 1
             and "mime_type" not in raw_value.contents[0].model_fields_set
             and raw_value.contents[0].mime_type != mime_type
@@ -460,7 +464,10 @@ class Resource(FastMCPComponent):
         that hosts can read it from the ``resources/read`` response.
         """
         return convert_raw_to_resource_result(
-            raw_value, mime_type=self.mime_type, meta=self.meta
+            raw_value,
+            mime_type=self.mime_type,
+            meta=self.meta,
+            mime_type_declared="mime_type" in self.model_fields_set,
         )
 
     async def _read(self) -> ResourceResult:

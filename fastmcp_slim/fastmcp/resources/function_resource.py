@@ -179,7 +179,7 @@ class FunctionResource(Resource):
         # Wrap fn to handle dependency resolution internally
         wrapped_fn = without_injected_parameters(fn)
 
-        # Apply ui:// MIME default, then fall back to text/plain
+        # Leave the listing default unset so reads can distinguish explicit text/plain.
         resolved_mime = resolve_ui_mime_type(metadata.uri, metadata.mime_type)
 
         return cls(
@@ -192,7 +192,7 @@ class FunctionResource(Resource):
             if metadata.description is not None
             else inspect.getdoc(fn),
             icons=metadata.icons,
-            mime_type=resolved_mime or "text/plain",
+            **({"mime_type": resolved_mime} if resolved_mime else {}),
             tags=metadata.tags or set(),
             annotations=metadata.annotations,
             meta=apply_enabled_visibility(metadata.meta, metadata.enabled),

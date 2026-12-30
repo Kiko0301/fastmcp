@@ -3,7 +3,12 @@ import pytest
 from pydantic import AnyUrl, BaseModel
 
 from fastmcp import Client, FastMCP
-from fastmcp.resources import Resource, ResourceContent, ResourceResult
+from fastmcp.resources import (
+    Resource,
+    ResourceContent,
+    ResourceResult,
+    ResourceTemplate,
+)
 from fastmcp.resources.function_resource import FunctionResource
 from tests.conftest import user_meta
 
@@ -533,20 +538,53 @@ class TestResourceResultDeclaredMimeType:
         # Original ResourceResult returned by the function must not be mutated.
         assert returned["res"].contents[0].mime_type == "text/plain"
 
-    async def test_bare_bytes_resource_result_uses_declared_mime_type(self):
+    @pytest.mark.parametrize(
+        "declared, expected",
+        [
+            (None, "application/octet-stream"),
+            ("text/plain", "text/plain"),
+            ("image/png", "image/png"),
+        ],
+    )
+    @pytest.mark.parametrize("uri", ["img://logo", "asset://logo"])
+    async def test_bare_bytes_use_only_a_declared_mime_type(
+        self, declared: str | None, expected: str, uri: str
+    ):
         mcp = FastMCP()
+        result = ResourceResult(
+            b"\x89PNG", ttl_ms=60_000, cache_scope="public", meta={"source": "cache"}
+        )
 
-        @mcp.resource("img://logo", mime_type="image/png")
+        @mcp.resource("img://logo", mime_type=declared)
         def logo() -> ResourceResult:
-            return ResourceResult(b"\x89PNG", ttl_ms=60_000)
+            return result
+
+        @mcp.resource("asset://{name}", mime_type=declared)
+        def asset(name: str) -> ResourceResult:
+            return result
 
         async with Client(mcp) as client:
-            listed = {str(r.uri): r.mime_type for r in await client.list_resources()}
-            read = await client.read_resource_mcp("img://logo")
+            (resource,) = await client.list_resources()
+            (template,) = await client.list_resource_templates()
+            read = await client.read_resource_mcp(uri)
 
-        assert listed["img://logo"] == "image/png"
-        assert read.contents[0].mime_type == "image/png"
+        assert resource.mime_type == template.mime_type == (declared or "text/plain")
+        assert isinstance(read.contents[0], mcp_types.BlobResourceContents)
+        assert read.contents[0].mime_type == expected
         assert read.ttl_ms == 60_000
+        assert read.cache_scope == "public"
+        assert user_meta(read.meta) == {"source": "cache"}
+        assert result.contents[0].mime_type == "application/octet-stream"
+
+    async def test_materialized_template_keeps_implicit_binary_type(self):
+        def asset(name: str) -> ResourceResult:
+            return ResourceResult(name.encode())
+
+        template = ResourceTemplate.from_function(asset, uri_template="asset://{name}")
+        resource = await template.create_resource("asset://logo", {"name": "logo"})
+        result = await resource._read()
+
+        assert result.contents[0].mime_type == "application/octet-stream"
 
     async def test_resource_template_bare_resource_result_uses_declared_mime_type(
         self,

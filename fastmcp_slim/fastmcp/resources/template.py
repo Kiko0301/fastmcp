@@ -739,7 +739,10 @@ class ResourceTemplate(FastMCPComponent):
         in ``resources/templates/list``.
         """
         return convert_raw_to_resource_result(
-            raw_value, mime_type=self.mime_type, meta=self.meta
+            raw_value,
+            mime_type=self.mime_type,
+            meta=self.meta,
+            mime_type_declared="mime_type" in self.model_fields_set,
         )
 
     async def _read(self, uri: str, params: dict[str, Any]) -> ResourceResult:
@@ -842,7 +845,7 @@ class FunctionResourceTemplate(ResourceTemplate):
             name=self.name,
             version=self.version,
             description=self.description,
-            mime_type=self.mime_type,
+            mime_type=self.mime_type if "mime_type" in self.model_fields_set else None,
             tags=self.tags,
             annotations=self.annotations,
             meta=self.meta,
@@ -1111,7 +1114,7 @@ class FunctionResourceTemplate(ResourceTemplate):
         # carry Python parameter names, so accept them for aliased fields too.
         fn = validate_call(config=ConfigDict(validate_by_name=True))(wrapper_fn)
 
-        # Apply ui:// MIME default, then fall back to text/plain
+        # Leave the listing default unset so reads can distinguish explicit text/plain.
         resolved_mime = resolve_ui_mime_type(uri_template, mime_type)
 
         template = cls(
@@ -1121,7 +1124,7 @@ class FunctionResourceTemplate(ResourceTemplate):
             title=title,
             description=description,
             icons=icons,
-            mime_type=resolved_mime or "text/plain",
+            **({"mime_type": resolved_mime} if resolved_mime else {}),
             fn=fn,
             parameters=parameters,
             tags=tags or set(),

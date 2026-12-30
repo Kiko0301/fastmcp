@@ -200,12 +200,9 @@ def get_users() -> ResourceResult:
 
 **`meta`** - Optional metadata dictionary that will be included in the MCP response's `meta` field. Use this for runtime metadata like Content Security Policy headers, caching hints, or other client-specific data.
 
-For simple cases, you can pass `str` or `bytes` directly to `ResourceResult`:
+When you pass a string or bytes directly to `ResourceResult`, the resource or template's declared `mime_type` applies on read. For example, a resource declared with `mime_type="text/csv"` still returns CSV when you add a cache hint with `ResourceResult("a,b", ttl_ms=60_000)`.
 
-```python
-return ResourceResult("plain text")           # auto-converts to ResourceContent
-return ResourceResult(b"\x00\x01\x02")         # binary content
-```
+Without a declared type, `ResourceResult` keeps `text/plain` for strings and `application/octet-stream` for bytes. Explicitly setting `mime_type="text/plain"` on the component also applies to bytes. To override the component's type for an individual item, pass a `ResourceContent` with its own `mime_type`.
 
 <Card title="ResourceResult">
 <ParamField body="contents" type="str | bytes | list[ResourceContent]" required>
