@@ -456,6 +456,8 @@ describe.sequential('CLI — call prompt arguments', () => {
         export const app = new FastMCP({ name: 'tickets' })
         const echo = ({ id }) => typeof id + ':' + id
         app.prompt({ name: 'ticket', arguments: [{ name: 'id', required: true }] }, echo)
+        app.prompt({ name: 'ticket://latest' }, () => 'prompt')
+        app.resource({ uri: 'ticket://{id}', name: 'ticket' }, () => 'template')
         app.prompt({ name: 'echo' }, () => 'prompt')
         app.tool({ name: 'echo', inputSchema: { type: 'object', properties: { id: {} } } }, echo)
       `)
@@ -488,6 +490,12 @@ describe.sequential('CLI — call prompt arguments', () => {
     const { exitCode, stdout, stderr } = await call('echo', 'id=42')
     expect(exitCode, stderr).toBe(0)
     expect(JSON.parse(stdout).content[0].text).toBe('number:42')
+  })
+
+  it('prefers a named prompt over a matching resource template', async () => {
+    const { exitCode, stdout, stderr } = await call('ticket://latest')
+    expect(exitCode, stderr).toBe(0)
+    expect(JSON.parse(stdout).messages[0].content.text).toBe('prompt')
   })
 })
 
@@ -599,6 +607,14 @@ describe.sequential('CLI — call', () => {
     ])
     expect(exitCode).toBe(0)
     expect(JSON.parse(stdout)).toMatchObject([{ uri: 'user://42', text: 'User 42' }])
+  })
+
+  it('keeps spelling suggestions for URIs outside the advertised templates', async () => {
+    const { exitCode, stderr } = await runCli([
+      'call', 'memo://greetin', '--file', MANIFEST_SERVER,
+    ])
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain('Did you mean "memo://greeting"')
   })
 
   it('gets a prompt by name and prints rendered messages', async () => {

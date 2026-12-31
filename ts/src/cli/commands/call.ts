@@ -1,4 +1,5 @@
 import { defineCommand } from 'citty'
+import { matchTemplate } from '../../server/resource.js'
 import { connectClient } from '../utils/connect.js'
 import { resolveAuth } from '../utils/auth.js'
 import { parseFileSpec } from '../utils/file-spec.js'
@@ -121,9 +122,12 @@ export default defineCommand({
 
     const matchedTool = tools.find((t) => t.name === target)
     const matchedPrompt = prompts.find((p) => p.name === target)
-    // Template instances aren't enumerated by resources/list. Let the server resolve concrete URIs.
-    const matchedResource = resources.some((r) => r.uri === target) ||
-      (!matchedTool && !matchedPrompt && URL.canParse(target))
+    let matchedResource = resources.some((r) => r.uri === target)
+    if (!matchedTool && !matchedResource && !matchedPrompt && URL.canParse(target)) {
+      matchedResource = await client.listResourceTemplates()
+        .then((templates) => templates.some((t) => matchTemplate(t.uriTemplate, target) !== null))
+        .catch(() => false)
+    }
 
     if (!matchedTool && !matchedResource && !matchedPrompt) {
       const allNames = [
