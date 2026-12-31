@@ -133,15 +133,21 @@ def _parse_mcp_servers(
     return discovered
 
 
-def _parse_mcp_config(path: Path, source: str) -> list[DiscoveredServer]:
-    """Parse an mcpServers-style JSON file into discovered servers."""
+def _read_config_text(path: Path) -> str | None:
+    """Read one discovery source, allowing a UTF-8 BOM."""
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        return path.read_text(encoding="utf-8-sig")
     except OSError as exc:
         logger.debug("Could not read %s: %s", path, exc)
-        return []
     except UnicodeDecodeError as exc:
         logger.warning("Invalid UTF-8 in %s: %s", path, exc)
+    return None
+
+
+def _parse_mcp_config(path: Path, source: str) -> list[DiscoveredServer]:
+    """Parse an mcpServers-style JSON file into discovered servers."""
+    text = _read_config_text(path)
+    if text is None:
         return []
 
     try:
@@ -177,12 +183,8 @@ def _scan_claude_code(start_dir: Path) -> list[DiscoveredServer]:
     """Scan Claude Code's user, shared project, and local MCP server scopes."""
     shared_results = _parse_mcp_config(start_dir.resolve() / ".mcp.json", "claude-code")
     path = Path.home() / ".claude.json"
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except OSError:
-        return shared_results
-    except UnicodeDecodeError as exc:
-        logger.warning("Invalid UTF-8 in %s: %s", path, exc)
+    text = _read_config_text(path)
+    if text is None:
         return shared_results
 
     try:
@@ -335,12 +337,8 @@ def _scan_goose() -> list[DiscoveredServer]:
         )
 
     path = config_dir / "config.yaml"
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    except UnicodeDecodeError as exc:
-        logger.warning("Invalid UTF-8 in %s: %s", path, exc)
+    text = _read_config_text(path)
+    if text is None:
         return []
 
     try:
